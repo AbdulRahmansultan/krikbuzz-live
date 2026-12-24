@@ -25,6 +25,7 @@ def signup(request):
         return Response(
             {
                 'token': str(refresh.access_token),
+                'refresh': str(refresh),
                 'user': {
                     'id': user.id,
                     'name': user.profile.name,
@@ -53,6 +54,7 @@ def login(request):
         return Response(
             {
                 'token': str(refresh.access_token),
+                'refresh': str(refresh),
                 'user': {
                     'id': user.id,
                     'name': user.profile.name,
