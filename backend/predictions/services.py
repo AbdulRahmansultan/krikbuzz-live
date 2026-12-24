@@ -1,94 +1,106 @@
 
 from django.db import transaction
+from django.db.models import Count, Sum
 
+from matches.models import Match, Innings, BallDelivery
 from .models import Prediction
-from matches.models import BallDelivery
+
+
+POINTS_FOR_CORRECT_PREDICTION = 10
 
 
 def get_run_bucket(total_runs):
+    """Convert an over's total runs into a prediction bucket."""
 
-    if 0 <= total_runs <= 5:
-        return '0-5'
+    if total_runs <= 5:
+        return "0-5"
 
-    elif 6 <= total_runs <= 10:
-        return '6-10'
+    if total_runs <= 10:
+        return "6-10"
 
-    else:
-        return '11+'
-
-
-def calculate_prediction_points(predicted_bucket, actual_bucket):
-
-    buckets = ['0-5', '6-10', '11+']
-
-    predicted_index = buckets.index(predicted_bucket)
-    actual_index = buckets.index(actual_bucket)
-
-    difference = abs(predicted_index - actual_index)
-
-    if difference == 0:
-        return 10
-
-    elif difference == 1:
-        return 3
-
-    return 0
+    return "11+"
 
 
 @transaction.atomic
-def score_over(innings, over_number):
+def score_over(match_id, innings_id, over_number):
+    """
+    Score all unscored predictions for a completed over.
 
-    # Get all deliveries belonging to this over
-    balls = BallDelivery.objects.filter(
+    An over is complete when it contains at least six legal deliveries.
+    """
+
+    # Validate the match and innings relationship.
+    match = Match.objects.get(id=match_id)
+
+    innings = Innings.objects.select_for_update().get(
+        id=innings_id,
+        match=match
+    )
+
+    # Get deliveries belonging to this over.
+    deliveries = BallDelivery.objects.filter(
+        match=match,
         innings=innings,
         over_number=over_number
     )
 
-    if not balls.sxists():
-        raise ValueError(
-            "Cannot score an over without ball deliveries."
-        )
-    # check completed lagal deliveries
+    # An over must have six legal deliveries.
+    legal_balls = deliveries.filter(is_legal=True).count()
 
-    legal_ball = balls.filter(is_legal=True).count()
+    if legal_balls < 6:
+        return {
+            "success": False,
+            "message": "This over is not completed yet.",
+            "legal_balls": legal_balls,
+        }
 
-    if legal_ball < 6:
-        raise ValueError(
-            'Cannot score an incomplete over.'
-        )
-
-    # Calculate total runs, including extras
-    total_runs = sum(ball.total_runs for ball in balls)
-
-    # Determine actual run bucket
-    actual_bucket = get_run_bucket(total_runs)
-
-    # Find all unscored predictions
-    predictions = Prediction.objects.select_for_update().filter(
-        innings=innings,
-        over_number=over_number,
-        is_scored=False
+    # Calculate total runs, including extras.
+    totals = deliveries.aggregate(
+        batter_runs=Sum("batter_runs"),
+        extras=Sum("extras"),
     )
 
-    # Award points
+    total_runs = (
+        (totals["batter_runs"] or 0)
+        + (totals["extras"] or 0)
+    )
+
+    actual_bucket = get_run_bucket(total_runs)
+
+    # Lock predictions to prevent duplicate scoring.
+    predictions = Prediction.objects.select_for_update().filter(
+        match=match,
+        innings=innings,
+        over_number=over_number,
+        is_scored=False,
+    )
+
+    scored_count = 0
+    correct_count = 0
+
     for prediction in predictions:
+        if prediction.bucket == actual_bucket:
+            prediction.points = POINTS_FOR_CORRECT_PREDICTION
+            correct_count += 1
+        else:
+            prediction.points = 0
 
-        points = calculate_prediction_points(
-            prediction.bucket,
-            actual_bucket
-        )
-
-        prediction.points = points
         prediction.is_scored = True
 
         prediction.save(
-            update_fields=['points', 'is_scored']
+            update_fields=["points", "is_scored"]
         )
 
+        scored_count += 1
+
     return {
-        'innings': innings.id,
-        'over_number': over_number,
-        'total_runs': total_runs,
-        'actual_bucket': actual_bucket,
-        'scored_predictions': predictions.count()
+        "success": True,
+        "match_id": match.id,
+        "innings_id": innings.id,
+        "over_number": over_number,
+        "total_runs": total_runs,
+        "actual_bucket": actual_bucket,
+        "scored_predictions": scored_count,
+        "correct_predictions": correct_count,
+        "points_per_correct_prediction": POINTS_FOR_CORRECT_PREDICTION,
     }

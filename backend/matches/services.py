@@ -21,7 +21,7 @@ def record_ball(
     bowler_name='',
     commentary=''
 ):
-    # Lock the match to safely allocate match-wide sequence numbers.
+    # Lock match and innings to prevent concurrent score updates.
     match = Match.objects.select_for_update().get(id=match_id)
 
     innings = Innings.objects.select_for_update().get(
@@ -37,6 +37,7 @@ def record_ball(
 
     is_legal = extra_type not in ['wide', 'no_ball']
 
+    # Allocate the next match-wide delivery sequence.
     last_ball = (
         BallDelivery.objects
         .filter(match=match)
@@ -46,6 +47,7 @@ def record_ball(
 
     next_seq = last_ball.seq + 1 if last_ball else 1
 
+    # Determine the current over.
     over_number = (innings.legal_balls // 6) + 1
 
     ball = BallDelivery.objects.create(
@@ -64,6 +66,7 @@ def record_ball(
         commentary=commentary
     )
 
+    # Update innings score.
     innings.total_runs += batter_runs + extras
 
     if is_wicket:
@@ -80,7 +83,17 @@ def record_ball(
         ]
     )
 
-    # Prepare the event for connected WebSocket clients.
+    # Automatically score predictions after six legal deliveries.
+    if is_legal and innings.legal_balls % 6 == 0:
+        from predictions.services import score_over
+
+        score_over(
+            match_id=match.id,
+            innings_id=innings.id,
+            over_number=over_number
+        )
+
+    # Prepare WebSocket event.
     event = {
         'type': 'ball_update',
         'seq': ball.seq,
@@ -93,7 +106,7 @@ def record_ball(
     channel_layer = get_channel_layer()
     group_name = f'match_{match.id}'
 
-    # Broadcast only after the database transaction commits.
+    # Broadcast after the database transaction commits.
     transaction.on_commit(
         lambda: async_to_sync(channel_layer.group_send)(
             group_name,
