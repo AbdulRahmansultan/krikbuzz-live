@@ -6,8 +6,9 @@ import {
 } from "../services/matchSocket";
 
 import Scoreboard from "./Scoreboard";
-import Commentary from "./Commentary"
+import Commentary from "./Commentary";
 import PredictionPanel from "./PredictionPanel";
+import Leaderboard from "./Leaderboard"
 
 interface MatchScore {
   match_id: number;
@@ -62,7 +63,6 @@ function LiveMatch() {
         setEvents((previousEvents) => [event, ...previousEvents]);
       }
 
-      // Update scoreboard for live ball events.
       if (event.type === "ball") {
         setScore((previousScore) => {
           if (!previousScore) return previousScore;
@@ -94,7 +94,6 @@ function LiveMatch() {
 
   return (
     <main className="min-h-screen bg-[#181C23] px-4 py-6 text-white sm:px-8">
-
       {/* Dashboard Header */}
       <header className="mx-auto mb-8 flex max-w-6xl flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
@@ -126,7 +125,6 @@ function LiveMatch() {
 
       {/* Main Dashboard */}
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
-
         {/* Scoreboard */}
         <section className="lg:col-span-2">
           {score ? (
@@ -142,17 +140,13 @@ function LiveMatch() {
 
         {/* Match Information */}
         <aside className="rounded-2xl border border-gray-700 bg-[#222831] p-5">
-          <h2 className="mb-5 text-lg font-bold">
-            Match Information
-          </h2>
+          <h2 className="mb-5 text-lg font-bold">Match Information</h2>
 
           {score ? (
             <div className="space-y-5">
               <div>
                 <p className="text-xs text-gray-400">Match</p>
-                <p className="mt-1 font-semibold">
-                  {score.match_title}
-                </p>
+                <p className="mt-1 font-semibold">{score.match_title}</p>
               </div>
 
               <div>
@@ -188,15 +182,21 @@ function LiveMatch() {
           <Commentary events={events} />
         </section>
 
+        {/* Prediction Panel */}
         <section className="lg:col-span-3">
-         {score && (
-         <PredictionPanel
-           matchId={score.match_id}
-          inningsId={score.innings.id}
-          currentOver={Math.floor(Number(score.innings.overs)) + 1}
-          />
+          {score && (
+            <PredictionPanel
+              matchId={score.match_id}
+              inningsId={score.innings.id}
+              currentOver={Math.floor(Number(score.innings.overs)) + 1}
+            />
           )}
-    </section>
+        </section>
+
+        {/* Prediction Leaderboard */}
+        <section className="lg:col-span-3">
+          {score && <Leaderboard matchId={score.match_id} />}
+        </section>
       </div>
 
       {/* Footer */}
