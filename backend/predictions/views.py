@@ -1,7 +1,7 @@
 
 from django.shortcuts import get_object_or_404
-from django.contrib.auth.models import User
-from django.db.models import Sum
+from django.db.models import Sum, Count, Q
+
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -28,24 +28,20 @@ def create_prediction(request, match_id):
         innings = serializer.validated_data['innings']
         over_number = serializer.validated_data['over_number']
 
-        # Check whether innings belongs to this match
         if innings.match_id != match.id:
             return Response(
                 {'error': 'This innings does not belong to this match.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Check innings status
         if innings.status != 'in_progress':
             return Response(
                 {'error': 'Predictions are allowed only for an active innings.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Calculate current over
         current_over = (innings.legal_balls // 6) + 1
 
-        # Lock current and previous overs
         if over_number <= current_over:
             return Response(
                 {
@@ -56,7 +52,6 @@ def create_prediction(request, match_id):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Prevent duplicate predictions
         if Prediction.objects.filter(
             user=request.user,
             match=match,
@@ -68,7 +63,6 @@ def create_prediction(request, match_id):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Save prediction
         prediction = serializer.save(
             user=request.user,
             match=match
@@ -87,38 +81,67 @@ def create_prediction(request, match_id):
         status=status.HTTP_400_BAD_REQUEST
     )
 
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_leaderboard(request, match_id):
 
     match = get_object_or_404(Match, id=match_id)
 
-    leaderboard = (
-        Prediction.objects.filter(match=match, is_scored=True).values(
+    # Aggregate all users who have scored predictions.
+    players = list(
+        Prediction.objects
+        .filter(
+            match=match,
+            is_scored=True
+        )
+        .values(
             'user__id',
             'user__username',
             'user__first_name'
         )
-        .annotate(total_points=Sum('points'))
+        .annotate(
+            total_points=Sum('points'),
+            correct_predictions=Count(
+                'id',
+                filter=Q(points__gt=0)
+            ),
+            scored_predictions=Count('id')
+        )
         .order_by('-total_points', 'user__id')
     )
 
     results = []
 
-    for rank, player in enumerate(leaderboard, start=1):
+    current_user = None
 
-        results.append({
-            'rank':rank,
+    for rank, player in enumerate(players, start=1):
+
+        player_data = {
+            'rank': rank,
             'user_id': player['user__id'],
             'username': player['user__username'],
             'name': player['user__first_name'],
-            'total_poinst': player['total_points']
-        })
+            'total_points': player['total_points'] or 0,
+            'correct_predictions': player['correct_predictions'],
+            'scored_predictions': player['scored_predictions']
+        }
+
+        # Save the logged-in user's ranking.
+        if player['user__id'] == request.user.id:
+            current_user = player_data
+
+        # Return only the top 10 in the main leaderboard.
+        if rank <= 10:
+            results.append(player_data)
 
     return Response(
         {
             'match_id': match.id,
-            'leaderboard': results
+            'match_title': match.title,
+            'total_players': len(players),
+            'leaderboard': results,
+            'current_user': current_user
         },
         status=status.HTTP_200_OK
     )
