@@ -54,7 +54,7 @@ function LiveMatch() {
 
   // Connect to live match WebSocket.
   useEffect(() => {
-    const socket = connectMatchSocket(1, 109, (event) => {
+    const socket = connectMatchSocket(1, 112, (event) => {
       if (event.type === "connection") {
         setConnected(true);
       }

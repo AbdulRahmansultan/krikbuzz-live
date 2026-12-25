@@ -1,5 +1,6 @@
 
 const API_URL = "http://127.0.0.1:8000/api/matches";
+const AUTH_URL = "http://127.0.0.1:8000/api/token/refresh/";
 
 export interface PredictionRequest {
   innings: number;
@@ -25,30 +26,53 @@ export interface LeaderboardResponse {
   current_user: LeaderboardPlayer | null;
 }
 
-function getAuthToken() {
-  const token = localStorage.getItem("token");
+async function refreshAccessToken(): Promise<string> {
+  const refresh = localStorage.getItem("refresh");
 
-  if (!token) {
-    throw new Error("Please log in to access predictions.");
+  if (!refresh) {
+    throw new Error("Session expired. Please log in again.");
   }
 
-  return token;
+  const response = await fetch(AUTH_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.access) {
+    localStorage.removeItem("token");
+    localStorage.removeItem("refresh");
+    throw new Error("Session expired. Please log in again.");
+  }
+
+  localStorage.setItem("token", data.access);
+  return data.access;
 }
 
-export async function submitPrediction(
-  matchId: number,
-  prediction: PredictionRequest
-) {
-  const token = getAuthToken();
+async function authenticatedRequest(url: string, options: RequestInit = {}) {
+  let token = localStorage.getItem("token");
 
-  const response = await fetch(`${API_URL}/${matchId}/`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(prediction),
-  });
+  if (!token) {
+    throw new Error("Please log in to continue.");
+  }
+
+  const sendRequest = (accessToken: string) =>
+    fetch(url, {
+      ...options,
+      headers: {
+        ...options.headers,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+  let response = await sendRequest(token);
+
+  if (response.status === 401) {
+    token = await refreshAccessToken();
+    response = await sendRequest(token);
+  }
 
   const data = await response.json();
 
@@ -61,29 +85,22 @@ export async function submitPrediction(
   return data;
 }
 
+export async function submitPrediction(
+  matchId: number,
+  prediction: PredictionRequest
+) {
+  return authenticatedRequest(`${API_URL}/${matchId}/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(prediction),
+  });
+}
+
 export async function getLeaderboard(
   matchId: number
 ): Promise<LeaderboardResponse> {
-  const token = getAuthToken();
-
-  const response = await fetch(
+  return authenticatedRequest(
     `${API_URL}/${matchId}/leaderboard/`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-    }
-  );
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      typeof data === "string" ? data : JSON.stringify(data)
-    );
-  }
-
-  return data as LeaderboardResponse;
+    { method: "GET" }
+  ) as Promise<LeaderboardResponse>;
 }
