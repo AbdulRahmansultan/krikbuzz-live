@@ -1,12 +1,15 @@
 
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Sum
 
 from matches.models import Match, Innings, BallDelivery
 from .models import Prediction
 
 
 POINTS_FOR_CORRECT_PREDICTION = 10
+POINTS_FOR_ADJACENT_PREDICTION = 3
+
+BUCKET_ORDER = ["0-5", "6-10", "11+"]
 
 
 def get_run_bucket(total_runs):
@@ -21,15 +24,34 @@ def get_run_bucket(total_runs):
     return "11+"
 
 
+def get_prediction_points(predicted_bucket, actual_bucket):
+    """Return points based on exact or adjacent bucket prediction."""
+
+    if predicted_bucket not in BUCKET_ORDER:
+        return 0
+
+    if predicted_bucket == actual_bucket:
+        return POINTS_FOR_CORRECT_PREDICTION
+
+    predicted_index = BUCKET_ORDER.index(predicted_bucket)
+    actual_index = BUCKET_ORDER.index(actual_bucket)
+
+    if abs(predicted_index - actual_index) == 1:
+        return POINTS_FOR_ADJACENT_PREDICTION
+
+    return 0
+
+
 @transaction.atomic
 def score_over(match_id, innings_id, over_number):
     """
-    Score all unscored predictions for a completed over.
+    Score predictions after six legal deliveries.
 
-    An over is complete when it contains at least six legal deliveries.
+    Exact bucket: 10 points.
+    Adjacent bucket: 3 points.
+    Other bucket: 0 points.
     """
 
-    # Validate the match and innings relationship.
     match = Match.objects.get(id=match_id)
 
     innings = Innings.objects.select_for_update().get(
@@ -37,14 +59,12 @@ def score_over(match_id, innings_id, over_number):
         match=match
     )
 
-    # Get deliveries belonging to this over.
     deliveries = BallDelivery.objects.filter(
         match=match,
         innings=innings,
         over_number=over_number
     )
 
-    # An over must have six legal deliveries.
     legal_balls = deliveries.filter(is_legal=True).count()
 
     if legal_balls < 6:
@@ -54,7 +74,6 @@ def score_over(match_id, innings_id, over_number):
             "legal_balls": legal_balls,
         }
 
-    # Calculate total runs, including extras.
     totals = deliveries.aggregate(
         batter_runs=Sum("batter_runs"),
         extras=Sum("extras"),
@@ -67,7 +86,6 @@ def score_over(match_id, innings_id, over_number):
 
     actual_bucket = get_run_bucket(total_runs)
 
-    # Lock predictions to prevent duplicate scoring.
     predictions = Prediction.objects.select_for_update().filter(
         match=match,
         innings=innings,
@@ -79,12 +97,12 @@ def score_over(match_id, innings_id, over_number):
     correct_count = 0
 
     for prediction in predictions:
-        if prediction.bucket == actual_bucket:
-            prediction.points = POINTS_FOR_CORRECT_PREDICTION
-            correct_count += 1
-        else:
-            prediction.points = 0
+        points = get_prediction_points(
+            prediction.bucket,
+            actual_bucket
+        )
 
+        prediction.points = points
         prediction.is_scored = True
 
         prediction.save(
@@ -92,6 +110,9 @@ def score_over(match_id, innings_id, over_number):
         )
 
         scored_count += 1
+
+        if points == POINTS_FOR_CORRECT_PREDICTION:
+            correct_count += 1
 
     return {
         "success": True,
@@ -103,4 +124,5 @@ def score_over(match_id, innings_id, over_number):
         "scored_predictions": scored_count,
         "correct_predictions": correct_count,
         "points_per_correct_prediction": POINTS_FOR_CORRECT_PREDICTION,
+        "points_per_adjacent_prediction": POINTS_FOR_ADJACENT_PREDICTION,
     }

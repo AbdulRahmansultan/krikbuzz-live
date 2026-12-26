@@ -7,7 +7,6 @@ from rest_framework import serializers
 from .models import UserProfile
 
 
-# Signup Serializer
 class SignupSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=100)
     email = serializers.EmailField()
@@ -17,16 +16,19 @@ class SignupSerializer(serializers.Serializer):
     )
 
     def validate_email(self, value):
+        value = value.strip().lower()
+
         if User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError(
                 "This email is already registered."
             )
+
         return value
 
     def create(self, validated_data):
-        name = validated_data['name']
-        email = validated_data['email']
-        password = validated_data['password']
+        name = validated_data["name"]
+        email = validated_data["email"]
+        password = validated_data["password"]
 
         user = User.objects.create_user(
             username=email,
@@ -38,20 +40,19 @@ class SignupSerializer(serializers.Serializer):
         UserProfile.objects.create(
             user=user,
             name=name,
-            role='fan'
+            role="fan"
         )
 
         return user
 
 
-# Login Serializer
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
 
     def validate(self, data):
-        email = data.get('email')
-        password = data.get('password')
+        email = data["email"].strip().lower()
+        password = data["password"]
 
         user = authenticate(
             username=email,
@@ -68,5 +69,10 @@ class LoginSerializer(serializers.Serializer):
                 "This account is inactive."
             )
 
-        data['user'] = user
+        if not hasattr(user, "profile"):
+            raise serializers.ValidationError(
+                "User profile is not configured."
+            )
+
+        data["user"] = user
         return data

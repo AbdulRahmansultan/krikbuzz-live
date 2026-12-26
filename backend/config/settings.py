@@ -9,7 +9,7 @@ https://docs.djangoproject.com/en/6.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
-
+from decouple import config, Csv
 from pathlib import Path
 from decouple import config
 
@@ -28,8 +28,11 @@ DEBUG = config('DEBUG', default=False, cast=bool)
 # SECURITY WARNING: don't run with debug turned on in production!
 # DEBUG = True
 
-ALLOWED_HOSTS = []
-
+ALLOWED_HOSTS = config(
+    "ALLOWED_HOSTS",
+    default="localhost,127.0.0.1",
+    cast=Csv(),
+)
 
 # Application definition
 
@@ -140,11 +143,43 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# Email configuration
+
+if DEBUG:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        },
+    }
+else:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "HOST": config("EMAIL_HOST"),
+            "PORT": config("EMAIL_PORT", default=587, cast=int),
+            "USERNAME": config("EMAIL_HOST_USER"),
+            "PASSWORD": config("EMAIL_HOST_PASSWORD"),
+            "USE_TLS": config("EMAIL_USE_TLS", default=True, cast=bool),
+        },
+    }
+
+
+
+# Production security settings
+
+SECURE_SSL_REDIRECT = not DEBUG
+
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
+SECURE_HSTS_SECONDS = (
+    config("SECURE_HSTS_SECONDS", default=0, cast=int)
+    if not DEBUG else 0
+)
+
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_PRELOAD = not DEBUG
+
 
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",

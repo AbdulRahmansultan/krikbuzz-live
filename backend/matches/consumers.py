@@ -29,7 +29,8 @@ class MatchConsumer(AsyncWebsocketConsumer):
                 'extras': ball.extras,
                 'total_runs': ball.total_runs,
                 'is_wicket': ball.is_wicket,
-                'commentary': ball.commentary
+                'commentary': ball.commentary,
+                'ai_commentary': ball.ai_commentary,
             }
             for ball in balls
         ]
@@ -46,9 +47,11 @@ class MatchConsumer(AsyncWebsocketConsumer):
 
         try:
             since = int(params.get('since', ['0'])[0])
+
             if since < 0:
                 raise ValueError
-        except ValueError:
+
+        except (ValueError, TypeError):
             await self.close(code=4000)
             return
 
@@ -63,8 +66,10 @@ class MatchConsumer(AsyncWebsocketConsumer):
 
         await self.accept()
 
+        # Replay missed balls in sequence order.
         for ball in missed_balls:
             await self.send(text_data=json.dumps(ball))
+
             self.last_sent_seq = max(
                 self.last_sent_seq,
                 ball['seq']
@@ -76,6 +81,7 @@ class MatchConsumer(AsyncWebsocketConsumer):
                 self.pending_live,
                 key=lambda item: item['seq']
             )
+
             self.pending_live = []
 
             for event in pending:
@@ -93,10 +99,11 @@ class MatchConsumer(AsyncWebsocketConsumer):
         }))
 
     async def disconnect(self, close_code):
-        await self.channel_layer.group_discard(
-            self.match_group_name,
-            self.channel_name
-        )
+        if hasattr(self, 'match_group_name'):
+            await self.channel_layer.group_discard(
+                self.match_group_name,
+                self.channel_name
+            )
 
     async def ball_update(self, event):
         if self.replaying:
@@ -119,3 +126,11 @@ class MatchConsumer(AsyncWebsocketConsumer):
         }))
 
         self.last_sent_seq = event['seq']
+
+    # Receive Gemini-generated commentary.
+    async def ai_commentary_update(self, event):
+        await self.send(text_data=json.dumps({
+            'type': 'ai_commentary',
+            'seq': event['seq'],
+            'ai_commentary': event['ai_commentary']
+        }))

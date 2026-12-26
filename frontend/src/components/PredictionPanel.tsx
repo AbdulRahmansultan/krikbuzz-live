@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { submitPrediction } from "../services/prediction";
 
 interface PredictionPanelProps {
@@ -19,17 +19,37 @@ function PredictionPanel({
     useState<PredictionBucket | "">("");
 
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const submittingRef = useRef(false);
+
   const targetOver = currentOver + 1;
 
+  // Reset the panel when the innings or target over changes.
+  useEffect(() => {
+    setSelectedBucket("");
+    setLoading(false);
+    setSubmitted(false);
+    setMessage("");
+    setError("");
+    submittingRef.current = false;
+  }, [inningsId, targetOver]);
+
+  const options: PredictionBucket[] = ["0-5", "6-10", "11+"];
+
   async function handleSubmit() {
+    if (submittingRef.current || loading || submitted) {
+      return;
+    }
+
     if (!selectedBucket) {
       setError("Please select a run range.");
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setError("");
     setMessage("");
@@ -41,58 +61,107 @@ function PredictionPanel({
         bucket: selectedBucket,
       });
 
-      setMessage(response.message || "Prediction submitted successfully!");
+      setMessage(
+        response.message || "Prediction submitted successfully!"
+      );
+
+      setSubmitted(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Prediction failed."
       );
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   }
 
-  const options: PredictionBucket[] = ["0-5", "6-10", "11+"];
-
   return (
-    <section className="rounded-2xl border border-gray-700 bg-[#222831] p-5 text-white">
-      <h2 className="text-xl font-bold">Predict the Next Over</h2>
+    <section
+      aria-label="Next over prediction"
+      className="rounded-card border border-white/5 bg-card p-5 text-white"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold">
+            Predict the Next Over
+          </h2>
 
-      <p className="mt-2 text-sm text-gray-400">
-        Predict the runs for over {targetOver}.
-      </p>
+          <p className="mt-1 text-sm text-muted">
+            Predict the runs scored in over {targetOver}.
+          </p>
+        </div>
 
-      <div className="mt-5 grid grid-cols-3 gap-3">
-        {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            onClick={() => setSelectedBucket(option)}
-            className={`rounded-xl border p-3 text-sm font-semibold transition ${
-              selectedBucket === option
-                ? "border-[#DFD0B8] bg-[#DFD0B8] text-[#222831]"
-                : "border-gray-600 bg-[#393E46] hover:border-[#DFD0B8]"
-            }`}
-          >
-            {option} Runs
-          </button>
-        ))}
+        <span className="shrink-0 rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">
+          PREDICT
+        </span>
       </div>
 
+      {/* Prediction Options */}
+      <div className="mt-6 grid grid-cols-3 gap-3">
+        {options.map((option) => {
+          const isSelected = selectedBucket === option;
+
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={isSelected}
+              disabled={loading || submitted}
+              onClick={() => {
+                setSelectedBucket(option);
+                setError("");
+                setMessage("");
+              }}
+              className={`rounded-xl border p-3 text-sm font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${
+                isSelected
+                  ? "border-accent bg-accent text-[#0b0d17]"
+                  : "border-white/10 bg-[#0b0d17] text-muted hover:border-accent/60 hover:text-white"
+              }`}
+            >
+              {option}
+
+              <span className="mt-1 block text-xs font-medium">
+                Runs
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Submit Button */}
       <button
         type="button"
         onClick={handleSubmit}
-        disabled={loading || !selectedBucket}
-        className="mt-5 w-full rounded-lg bg-[#DFD0B8] p-3 font-bold text-[#222831] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={loading || submitted || !selectedBucket}
+        className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-bold text-[#0b0d17] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {loading ? "Submitting..." : "Submit Prediction"}
+        {loading
+          ? "Submitting..."
+          : submitted
+            ? "Prediction Submitted"
+            : "Submit Prediction"}
       </button>
 
+      {/* Success Message */}
       {message && (
-        <p className="mt-4 text-sm text-green-400">{message}</p>
+        <div
+          role="status"
+          className="mt-4 rounded-xl border border-accent/20 bg-accent/10 p-3 text-sm text-accent"
+        >
+          {message}
+        </div>
       )}
 
+      {/* Error Message */}
       {error && (
-        <p className="mt-4 text-sm text-red-400">{error}</p>
+        <div
+          role="alert"
+          className="mt-4 rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-400"
+        >
+          {error}
+        </div>
       )}
     </section>
   );

@@ -1,5 +1,6 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
 import {
   getLeaderboard,
   type LeaderboardResponse,
@@ -15,46 +16,75 @@ function Leaderboard({ matchId }: LeaderboardProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
+  const fetchingRef = useRef(false);
 
-    async function fetchData() {
-      try {
-        const result = await getLeaderboard(matchId);
+  const fetchData = useCallback(async () => {
+    if (fetchingRef.current) return;
 
-        if (active) {
-          setData(result);
-          setError("");
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load leaderboard."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
+    fetchingRef.current = true;
+
+    try {
+      const result = await getLeaderboard(matchId);
+
+      setData(result);
+      setError("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load leaderboard."
+      );
+    } finally {
+      fetchingRef.current = false;
+      setLoading(false);
     }
+  }, [matchId]);
 
+  useEffect(() => {
+    setData(null);
+    setError("");
     setLoading(true);
-    fetchData();
 
-    const interval = window.setInterval(fetchData, 15000);
+    void fetchData();
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchData();
+      }
+    }, 15000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void fetchData();
+      }
+    };
+
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
 
     return () => {
-      active = false;
       window.clearInterval(interval);
+
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
     };
-  }, [matchId]);
+  }, [matchId, fetchData]);
+
+  const rankStyle = (rank: number) => {
+    if (rank === 1) return "text-accent";
+    if (rank === 2) return "text-gray-300";
+    if (rank === 3) return "text-orange-400";
+    return "text-muted";
+  };
 
   if (loading && !data) {
     return (
-      <div className="rounded-2xl border border-gray-700 bg-[#222831] p-8 text-center text-gray-400">
+      <div className="w-full rounded-card border border-white/5 bg-card p-8 text-center text-muted">
+        <div className="mb-3 text-2xl">🏆</div>
         Loading leaderboard...
       </div>
     );
@@ -62,20 +92,40 @@ function Leaderboard({ matchId }: LeaderboardProps) {
 
   if (error && !data) {
     return (
-      <div className="rounded-2xl border border-red-900 bg-[#222831] p-6">
+      <div className="w-full rounded-card border border-red-400/20 bg-card p-6">
         <p className="font-semibold text-red-400">
           Leaderboard unavailable
         </p>
-        <p className="mt-2 text-sm text-gray-400">{error}</p>
+
+        <p className="mt-2 text-sm text-muted">
+          {error}
+        </p>
+
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            void fetchData();
+          }}
+          disabled={loading}
+          className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-black disabled:opacity-50"
+        >
+          {loading ? "Retrying..." : "Retry"}
+        </button>
       </div>
     );
   }
 
   if (!data || data.total_players === 0) {
     return (
-      <div className="rounded-2xl border border-gray-700 bg-[#222831] p-8 text-center">
-        <h2 className="text-xl font-bold">Prediction Leaderboard</h2>
-        <p className="mt-3 text-sm text-gray-400">
+      <div className="w-full rounded-card border border-white/5 bg-card p-6 text-center sm:p-8">
+        <div className="mb-3 text-3xl">🏆</div>
+
+        <h2 className="text-lg font-bold">
+          Prediction Leaderboard
+        </h2>
+
+        <p className="mt-3 text-sm text-muted">
           No scored predictions yet. Complete an over to get started!
         </p>
       </div>
@@ -84,45 +134,48 @@ function Leaderboard({ matchId }: LeaderboardProps) {
 
   const currentUser: LeaderboardPlayer | null = data.current_user;
 
-  const rankStyle = (rank: number) => {
-    if (rank === 1) return "text-yellow-400";
-    if (rank === 2) return "text-gray-300";
-    if (rank === 3) return "text-orange-400";
-    return "text-gray-400";
-  };
-
   return (
-    <section className="rounded-2xl border border-gray-700 bg-[#222831] p-5 sm:p-7">
+    <section className="w-full min-w-0 overflow-hidden rounded-card border border-white/5 bg-card p-4 text-white sm:p-5 lg:p-6">
+      {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold sm:text-xl">
             Prediction Leaderboard
           </h2>
-          <p className="mt-1 text-sm text-gray-400">
+
+          <p className="mt-1 text-xs text-muted sm:text-sm">
             {data.match_title}
           </p>
         </div>
 
-        <span className="rounded-full border border-gray-600 px-3 py-1 text-xs text-gray-300">
-          {data.total_players} players
+        <span className="shrink-0 rounded-full bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent">
+          {data.total_players} Players
         </span>
       </div>
 
-      {/* Top three players */}
+      {/* Top Three Players */}
       {data.leaderboard.length > 0 && (
-        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {data.leaderboard.slice(0, 3).map((player) => (
             <div
               key={player.user_id}
-              className="rounded-xl border border-gray-700 bg-[#181C23] p-4 text-center"
+              className={`min-w-0 rounded-xl border p-4 text-center transition ${
+                player.rank === 1
+                  ? "border-accent/30 bg-accent/5"
+                  : "border-white/5 bg-dashboard"
+              }`}
             >
-              <p className={`text-2xl font-extrabold ${rankStyle(player.rank)}`}>
+              <div
+                className={`text-2xl font-extrabold ${rankStyle(player.rank)}`}
+              >
                 #{player.rank}
-              </p>
-              <p className="mt-2 truncate font-bold">
+              </div>
+
+              <p className="mt-2 truncate text-sm font-bold">
                 {player.name || player.username}
               </p>
-              <p className="mt-1 text-sm text-gray-400">
+
+              <p className="mt-1 text-xs text-muted">
                 {player.total_points} points
               </p>
             </div>
@@ -130,91 +183,123 @@ function Leaderboard({ matchId }: LeaderboardProps) {
         </div>
       )}
 
-      {/* Full leaderboard */}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-left text-sm">
-          <thead>
-            <tr className="border-b border-gray-700 text-gray-400">
-              <th className="px-3 py-3">Rank</th>
-              <th className="px-3 py-3">Player</th>
-              <th className="px-3 py-3 text-center">Correct</th>
-              <th className="px-3 py-3 text-center">Scored</th>
-              <th className="px-3 py-3 text-right">Points</th>
-            </tr>
-          </thead>
+      {/* Leaderboard Table */}
+      <div className="min-w-0 overflow-hidden rounded-xl border border-white/5">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[540px] text-left text-sm">
+            <thead className="bg-dashboard">
+              <tr className="border-b border-white/10 text-xs text-muted">
+                <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                  Rank
+                </th>
 
-          <tbody>
-            {data.leaderboard.map((player) => (
-              <tr
-                key={player.user_id}
-                className={`border-b border-gray-800 ${
-                  player.user_id === currentUser?.user_id
-                    ? "bg-[#393E46]"
-                    : ""
-                }`}
-              >
-                <td className={`px-3 py-4 font-bold ${rankStyle(player.rank)}`}>
-                  #{player.rank}
-                </td>
+                <th className="px-4 py-3 font-semibold">
+                  Player
+                </th>
 
-                <td className="px-3 py-4 font-semibold">
-                  {player.name || player.username}
-                  {player.user_id === currentUser?.user_id && (
-                    <span className="ml-2 text-xs text-[#DFD0B8]">
-                      You
-                    </span>
-                  )}
-                </td>
+                <th className="whitespace-nowrap px-4 py-3 text-center font-semibold">
+                  Correct
+                </th>
 
-                <td className="px-3 py-4 text-center">
-                  {player.correct_predictions}
-                </td>
+                <th className="whitespace-nowrap px-4 py-3 text-center font-semibold">
+                  Scored
+                </th>
 
-                <td className="px-3 py-4 text-center">
-                  {player.scored_predictions}
-                </td>
-
-                <td className="px-3 py-4 text-right font-bold text-[#DFD0B8]">
-                  {player.total_points}
-                </td>
+                <th className="whitespace-nowrap px-4 py-3 text-right font-semibold">
+                  Points
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+
+            <tbody>
+              {data.leaderboard.map((player) => {
+                const isCurrentUser =
+                  player.user_id === currentUser?.user_id;
+
+                return (
+                  <tr
+                    key={player.user_id}
+                    className={`border-b border-white/5 last:border-0 ${
+                      isCurrentUser
+                        ? "bg-accent/10"
+                        : "hover:bg-white/[0.03]"
+                    }`}
+                  >
+                    <td
+                      className={`whitespace-nowrap px-4 py-4 font-bold ${rankStyle(player.rank)}`}
+                    >
+                      #{player.rank}
+                    </td>
+
+                    <td className="px-4 py-4 font-semibold">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="max-w-[160px] truncate">
+                          {player.name || player.username}
+                        </span>
+
+                        {isCurrentUser && (
+                          <span className="shrink-0 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold text-accent">
+                            YOU
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-4 text-center text-muted">
+                      {player.correct_predictions}
+                    </td>
+
+                    <td className="px-4 py-4 text-center text-muted">
+                      {player.scored_predictions}
+                    </td>
+
+                    <td className="whitespace-nowrap px-4 py-4 text-right font-bold text-accent">
+                      {player.total_points}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Logged-in user's ranking */}
+      {/* Current User Position */}
       {currentUser && currentUser.rank > 10 && (
-        <div className="mt-6 rounded-xl border border-[#948979] bg-[#181C23] p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-            Your position
+        <div className="mt-5 rounded-xl border border-accent/20 bg-accent/5 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Your Position
           </p>
 
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <div>
-              <p className="font-bold">
-                #{currentUser.rank} · {currentUser.name || currentUser.username}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="break-words font-bold">
+                #{currentUser.rank} ·{" "}
+                {currentUser.name || currentUser.username}
               </p>
-              <p className="mt-1 text-xs text-gray-400">
-                {currentUser.correct_predictions} correct predictions
+
+              <p className="mt-1 text-xs text-muted">
+                {currentUser.correct_predictions} exact predictions
               </p>
             </div>
 
-            <p className="text-lg font-extrabold text-[#DFD0B8]">
+            <p className="shrink-0 text-lg font-extrabold text-accent">
               {currentUser.total_points} pts
             </p>
           </div>
         </div>
       )}
 
+      {/* Refresh Error */}
       {error && (
-        <p className="mt-4 text-xs text-yellow-400">
+        <p role="status" className="mt-4 text-xs text-yellow-400">
           Refresh failed: {error}. Showing the last loaded results.
         </p>
       )}
 
-      <p className="mt-4 text-center text-xs text-gray-500">
-        Updates automatically every 15 seconds
+      <p className="mt-5 text-center text-xs text-muted">
+        <span className="mr-1 text-accent">●</span>
+        Updates every 15 seconds and when you return to this tab.
       </p>
     </section>
   );

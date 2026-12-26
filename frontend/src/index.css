@@ -1,1 +1,143 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
 @import "tailwindcss";
+
+@theme {
+  --color-dashboard: #0b0d17;
+  --color-card: #171a2b;
+  --color-accent: #c6f432;
+  --color-live: #ff8f8f;
+  --color-muted: #a8b3c5;
+
+  --font-sans: "Inter", sans-serif;
+  --radius-card: 20px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: "Inter", sans-serif;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #0b0d17;
+  color: #ffffff;
+}
+
+@keyframes score-change {
+  0% {
+    transform: translateY(12px);
+    color: #c6f432;
+  }
+
+  70% {
+    transform: translateY(0);
+    color: #c6f432;
+  }
+
+  100% {
+    transform: translateY(0);
+    color: inherit;
+  }
+}
+
+/* Dashboard entrance */
+@keyframes dashboard-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* FOUR / SIX / WICKET impact banner */
+@keyframes impact-banner {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+
+  12% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+
+  20% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes commentary-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid #c6f432;
+  outline-offset: 3px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+/* Dark, thin scrollbar for match chat */
+.chat-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #42485b #171a2b;
+}
+
+.chat-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-scrollbar::-webkit-scrollbar-track {
+  background: #171a2b;
+  border-radius: 10px;
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb {
+  background: #42485b;
+  border-radius: 10px;
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #626b80;
+}

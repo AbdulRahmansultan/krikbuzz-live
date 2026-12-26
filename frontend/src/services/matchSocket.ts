@@ -1,11 +1,29 @@
 
 export interface MatchEvent {
-  type: "connection" | "ball" | "ball_replay";
+  type:
+    | "connection"
+    | "ball"
+    | "ball_replay"
+    | "ai_commentary";
+
+  id?: number;
   seq?: number;
+
   runs?: number;
   wickets?: number;
-  overs?: number;
+  overs?: number | string;
+
+  innings?: number;
+  over_number?: number;
+
+  batter_runs?: number;
+  extras?: number;
+  total_runs?: number;
+  is_wicket?: boolean;
+
   commentary?: string;
+  ai_commentary?: string;
+
   message?: string;
   match_id?: string;
 }
@@ -24,11 +42,37 @@ export function connectMatchSocket(
   };
 
   socket.onmessage = (event) => {
-    const data: MatchEvent = JSON.parse(event.data);
+    try {
+      const data: MatchEvent = JSON.parse(event.data);
 
-    console.log("Match event:", data);
+      console.log("Match event:", data);
 
-    onMessage(data);
+      switch (data.type) {
+        case "ball":
+          console.log("Live score update:", data);
+          break;
+
+        case "ball_replay":
+          console.log("Replayed ball:", data);
+          break;
+
+        case "ai_commentary":
+          console.log("Gemini AI commentary:", data.ai_commentary);
+          break;
+
+        case "connection":
+          console.log(data.message);
+          break;
+
+        default:
+          console.warn("Unknown match event:", data);
+      }
+
+      onMessage(data);
+
+    } catch (error) {
+      console.error("Failed to process match WebSocket message:", error);
+    }
   };
 
   socket.onerror = (error) => {

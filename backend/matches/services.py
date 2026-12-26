@@ -1,11 +1,80 @@
 
-from django.db import transaction
+import logging
+from threading import Thread
+
+from django.db import transaction, close_old_connections
 from django.core.exceptions import ValidationError
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
 from .models import Match, Innings, BallDelivery
+
+logger = logging.getLogger(__name__)
+
+
+def generate_ai_commentary_in_background(ball_id, ball_data):
+    """
+    Generate Gemini commentary without blocking live scoring.
+    """
+
+    close_old_connections()
+
+    try:
+        from ai_assistant.services import generate_ball_commentary
+
+        ai_commentary = generate_ball_commentary(ball_data)
+
+        if not ai_commentary:
+            logger.warning("Gemini returned empty commentary for ball %s", ball_id)
+            return
+
+        updated = BallDelivery.objects.filter(id=ball_id).update(
+            ai_commentary=ai_commentary
+        )
+
+        if not updated:
+            return
+
+        ball = BallDelivery.objects.only("match_id", "seq").get(id=ball_id)
+
+        event = {
+            "type": "ai_commentary_update",
+            "seq": ball.seq,
+            "ai_commentary": ai_commentary,
+        }
+
+        channel_layer = get_channel_layer()
+
+        async_to_sync(channel_layer.group_send)(
+            f"match_{ball.match_id}",
+            event
+        )
+
+        logger.info("AI commentary generated for ball %s", ball_id)
+
+    except Exception:
+        logger.exception(
+            "Background AI commentary failed for ball %s",
+            ball_id
+        )
+
+    finally:
+        close_old_connections()
+
+
+def start_ai_commentary(ball_id, ball_data):
+    """
+    Start Gemini in a separate daemon thread.
+    """
+
+    thread = Thread(
+        target=generate_ai_commentary_in_background,
+        args=(ball_id, ball_data),
+        daemon=True
+    )
+
+    thread.start()
 
 
 @transaction.atomic
@@ -93,7 +162,7 @@ def record_ball(
             over_number=over_number
         )
 
-    # Prepare WebSocket event.
+    # Prepare live ball event.
     event = {
         'type': 'ball_update',
         'seq': ball.seq,
@@ -106,12 +175,30 @@ def record_ball(
     channel_layer = get_channel_layer()
     group_name = f'match_{match.id}'
 
-    # Broadcast after the database transaction commits.
-    transaction.on_commit(
-        lambda: async_to_sync(channel_layer.group_send)(
-            group_name,
-            event
-        )
-    )
+    # Capture only the data needed by the background worker.
+    ball_data = {
+        'batter_name': batter_name,
+        'bowler_name': bowler_name,
+        'over_number': over_number,
+        'batter_runs': batter_runs,
+        'extras': extras,
+        'extra_type': extra_type,
+        'is_wicket': is_wicket,
+        'wicket_type': wicket_type,
+    }
+
+    # Everything starts only after the database transaction commits.
+    def after_commit():
+        try:
+            async_to_sync(channel_layer.group_send)(
+                group_name,
+                event
+            )
+        except Exception:
+            logger.exception("Live ball broadcast failed for ball %s", ball.id)
+
+        start_ai_commentary(ball.id, ball_data)
+
+    transaction.on_commit(after_commit)
 
     return ball
