@@ -8,38 +8,51 @@ interface CommentaryProps {
 
 function Commentary({ events }: CommentaryProps) {
   const previousNewestSeq = useRef<number | undefined>(undefined);
-
   const [animatedSeq, setAnimatedSeq] = useState<number | null>(null);
 
-  // Build a sequence-indexed collection of deliveries.
+  // Combine ball deliveries and Gemini updates by sequence number.
   const ballEvents = useMemo(() => {
     const deliveries = new Map<number, MatchEvent>();
-
-    const aiCommentary = new Map<number, string>();
 
     events.forEach((event) => {
       if (event.seq === undefined) return;
 
-      if (
-        event.type === "ai_commentary" &&
-        event.ai_commentary
-      ) {
-        aiCommentary.set(event.seq, event.ai_commentary);
-      }
-
-      if (
+      const isBall =
         event.type === "ball" ||
-        event.type === "ball_replay"
-      ) {
+        event.type === "ball_update" ||
+        event.type === "ball_replay";
+
+      const isAI =
+        event.type === "ai_commentary" ||
+        event.type === "ai_commentary_update";
+
+      if (isAI) {
         const existing = deliveries.get(event.seq);
 
         deliveries.set(event.seq, {
           ...existing,
           ...event,
+          type: existing?.type || "ball",
+          commentary: existing?.commentary,
           ai_commentary:
-            event.ai_commentary ||
-            existing?.ai_commentary ||
-            aiCommentary.get(event.seq),
+            event.ai_commentary || existing?.ai_commentary,
+        });
+
+        return;
+      }
+
+      if (isBall) {
+        const existing = deliveries.get(event.seq);
+
+        deliveries.set(event.seq, {
+          ...existing,
+          ...event,
+          type:
+            event.type === "ball_update"
+              ? "ball"
+              : event.type,
+          ai_commentary:
+            existing?.ai_commentary || event.ai_commentary,
         });
       }
     });
@@ -48,8 +61,6 @@ function Commentary({ events }: CommentaryProps) {
       .map(([seq, event]) => ({
         ...event,
         seq,
-        ai_commentary:
-          aiCommentary.get(seq) || event.ai_commentary,
       }))
       .sort((a, b) => a.seq - b.seq);
   }, [events]);
@@ -59,7 +70,8 @@ function Commentary({ events }: CommentaryProps) {
     const newestLiveBall = events
       .filter(
         (event) =>
-          event.type === "ball" &&
+          (event.type === "ball" ||
+            event.type === "ball_update") &&
           event.seq !== undefined
       )
       .reduce<number | undefined>(
@@ -108,8 +120,6 @@ function Commentary({ events }: CommentaryProps) {
               ball.type === "ball" &&
               ball.seq === animatedSeq;
 
-            const aiCommentary = ball.ai_commentary;
-
             return (
               <article
                 key={ball.seq}
@@ -135,7 +145,7 @@ function Commentary({ events }: CommentaryProps) {
                       {ball.commentary || "Ball recorded."}
                     </p>
 
-                    {aiCommentary ? (
+                    {ball.ai_commentary ? (
                       <div className="mt-3 rounded-lg border border-accent/20 bg-accent/5 p-3">
                         <div className="mb-2 flex items-center gap-2">
                           <span className="text-xs font-bold text-accent">
@@ -144,7 +154,7 @@ function Commentary({ events }: CommentaryProps) {
                         </div>
 
                         <p className="text-sm leading-6 text-gray-200">
-                          {aiCommentary}
+                          {ball.ai_commentary}
                         </p>
                       </div>
                     ) : (

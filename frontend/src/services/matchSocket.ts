@@ -3,8 +3,10 @@ export interface MatchEvent {
   type:
     | "connection"
     | "ball"
+    | "ball_update"
     | "ball_replay"
-    | "ai_commentary";
+    | "ai_commentary"
+    | "ai_commentary_update";
 
   id?: number;
   seq?: number;
@@ -25,7 +27,7 @@ export interface MatchEvent {
   ai_commentary?: string;
 
   message?: string;
-  match_id?: string;
+  match_id?: string | number;
 }
 
 export function connectMatchSocket(
@@ -49,6 +51,7 @@ export function connectMatchSocket(
 
       switch (data.type) {
         case "ball":
+        case "ball_update":
           console.log("Live score update:", data);
           break;
 
@@ -57,6 +60,7 @@ export function connectMatchSocket(
           break;
 
         case "ai_commentary":
+        case "ai_commentary_update":
           console.log("Gemini AI commentary:", data.ai_commentary);
           break;
 
@@ -71,7 +75,10 @@ export function connectMatchSocket(
       onMessage(data);
 
     } catch (error) {
-      console.error("Failed to process match WebSocket message:", error);
+      console.error(
+        "Failed to process match WebSocket message:",
+        error
+      );
     }
   };
 

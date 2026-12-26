@@ -81,7 +81,6 @@ function SectionCard({
       <h2 className="mb-4 text-base font-bold text-white">
         {title}
       </h2>
-
       {children}
     </section>
   );
@@ -110,7 +109,6 @@ function PlayerCard({ batter }: { batter: Batter }) {
         <p className="truncate text-sm font-bold text-white">
           {batter.name}
         </p>
-
         <p className="mt-1 text-xs text-muted">
           {batter.balls} balls · {batter.fours} fours · {batter.sixes} sixes
         </p>
@@ -120,7 +118,6 @@ function PlayerCard({ batter }: { batter: Batter }) {
         <p className="text-xl font-extrabold text-white">
           {batter.runs}
         </p>
-
         <p className="text-[11px] text-muted">
           SR {Number(batter.strike_rate).toFixed(1)}
         </p>
@@ -149,7 +146,6 @@ function BowlerCard({ bowler }: { bowler: Bowler | null }) {
           <p className="truncate font-bold text-white">
             {bowler.name}
           </p>
-
           <p className="mt-1 text-xs text-muted">
             {bowler.overs} overs
           </p>
@@ -159,7 +155,6 @@ function BowlerCard({ bowler }: { bowler: Bowler | null }) {
           <p className="text-xl font-extrabold text-white">
             {bowler.wickets}/{bowler.runs_conceded}
           </p>
-
           <p className="text-xs text-muted">
             Wickets / Runs
           </p>
@@ -178,7 +173,6 @@ function LoadingSkeleton() {
             <div className="h-8 w-48 animate-pulse rounded-lg bg-card" />
             <div className="h-4 w-64 animate-pulse rounded-lg bg-card" />
           </div>
-
           <div className="h-6 w-28 animate-pulse rounded-full bg-card" />
         </div>
 
@@ -189,7 +183,6 @@ function LoadingSkeleton() {
             <div className="h-48 animate-pulse rounded-3xl bg-card" />
             <div className="h-64 animate-pulse rounded-3xl bg-card" />
           </div>
-
           <div className="space-y-6">
             <div className="h-52 animate-pulse rounded-3xl bg-card" />
             <div className="h-64 animate-pulse rounded-3xl bg-card" />
@@ -258,23 +251,22 @@ function LiveMatch() {
         );
 
         if (!response.ok) {
-          throw new Error(
-            `Score API returned ${response.status}`
-          );
+          throw new Error(`Score API returned ${response.status}`);
         }
 
         const data: MatchScore = await response.json();
 
         if (!active) return false;
 
+        // IMPORTANT:
+        // Do not update lastSeqRef here on initial load.
+        // The WebSocket must replay existing balls from sequence 0.
         if (data.latest_seq >= lastSeqRef.current) {
-          lastSeqRef.current = data.latest_seq;
           scoreRef.current = data;
           setScore(data);
         }
 
         setScoreError("");
-
         return true;
       } catch (error) {
         console.error("Score API error:", error);
@@ -445,15 +437,14 @@ function LiveMatch() {
           MATCH_ID,
           lastSeqRef.current,
           (event: MatchEvent) => {
-            if (!active || socket !== currentSocket) {
-              return;
-            }
+            if (!active || socket !== currentSocket) return;
 
             if (event.type === "connection") {
               connecting = false;
               setConnected(true);
               reconnectAttempts = 0;
 
+              // On reconnect, refresh the score after replay completes.
               if (hasConnectedOnce) {
                 void fetchScore();
               }
@@ -475,6 +466,7 @@ function LiveMatch() {
                 );
               }
 
+              // Replay should populate commentary, not trigger score animations.
               if (event.type === "ball_replay") {
                 return;
               }
@@ -582,7 +574,6 @@ function LiveMatch() {
   const cardAnimation =
     "animate-[dashboard-enter_500ms_ease-out_both] motion-reduce:animate-none";
 
-  // Cricket overs are formatted as overs.balls, not decimal numbers.
   const completedOvers =
     Number(String(score.innings.overs).split(".")[0]) || 0;
 
@@ -739,9 +730,7 @@ function LiveMatch() {
               }`}
             >
               <span className="text-2xl">🏏</span>
-              <span className="text-xl">
-                {impact.type}!
-              </span>
+              <span className="text-xl">{impact.type}!</span>
             </div>
           )}
         </section>
@@ -818,8 +807,7 @@ function LiveMatch() {
                     </h3>
 
                     <p className="mt-2 max-w-[260px] text-sm leading-6 text-muted">
-                      Ball-by-ball updates and Gemini AI commentary will
-                      appear here automatically.
+                      Ball-by-ball updates and Gemini AI commentary will appear here automatically.
                     </p>
                   </div>
                 )}
@@ -853,7 +841,7 @@ function LiveMatch() {
               </div>
             </section>
 
-            {/* MATCH CHAT - MOVED TO LEFT COLUMN */}
+            {/* MATCH CHAT */}
             <section
               id="chat-section"
               className={`scroll-mt-6 min-w-0 ${cardAnimation}`}
@@ -885,8 +873,7 @@ function LiveMatch() {
 
               <div className="mt-5 border-t border-white/10 pt-4">
                 <p className="text-xs leading-6 text-muted">
-                  Calculated from the current innings score and legal
-                  deliveries.
+                  Calculated from the current innings score and legal deliveries.
                 </p>
               </div>
             </SectionCard>
@@ -931,7 +918,7 @@ function LiveMatch() {
               <Leaderboard matchId={score.match_id} />
             </section>
 
-            {/* ASK GEMINI - REMAINS ON RIGHT */}
+            {/* ASK GEMINI */}
             <section
               id="ask-match-section"
               className={`scroll-mt-6 min-w-0 ${cardAnimation}`}
