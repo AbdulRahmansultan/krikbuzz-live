@@ -1,7 +1,7 @@
+import { API_BASE_URL } from "./apiConfig";
 
-const API_URL = "http://127.0.0.1:8000/api/matches";
-const AUTH_URL = "http://127.0.0.1:8000/api/token/refresh/";
-
+const API_URL = `${API_BASE_URL}/api/matches`;
+const AUTH_URL = `${API_BASE_URL}/api/token/refresh/`;
 export interface PredictionRequest {
   innings: number;
   over_number: number;

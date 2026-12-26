@@ -1,4 +1,4 @@
-
+import { WS_BASE_URL } from "./apiConfig";
 export interface MatchEvent {
   type:
     | "connection"
@@ -36,7 +36,7 @@ export function connectMatchSocket(
   onMessage: (event: MatchEvent) => void
 ): WebSocket {
   const socket = new WebSocket(
-    `ws://127.0.0.1:8000/ws/matches/${matchId}/?since=${since}`
+    `${WS_BASE_URL}/ws/matches/${matchId}/?since=${since}`
   );
 
   socket.onopen = () => {

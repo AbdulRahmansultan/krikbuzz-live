@@ -24,7 +24,7 @@ interface AskMatchResponse {
   detail?: string;
 }
 
-const API_BASE_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL } from "../services/apiConfig";
 
 function AskMatch({ matchId }: AskMatchProps) {
   const [question, setQuestion] = useState("");

@@ -3,8 +3,7 @@ import {
   authenticatedFetch,
   getValidAccessToken,
 } from "./auth";
-
-const API_BASE_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL, WS_BASE_URL } from "./apiConfig";
 
 export interface ChatMessage {
   id: number;
@@ -84,8 +83,8 @@ export async function connectChatSocket(
   }
 
   const url = new URL(
-    `ws://127.0.0.1:8000/ws/chat/${matchId}/`
-  );
+  `${WS_BASE_URL}/ws/chat/${matchId}/`
+);
 
   url.searchParams.set("token", token);
 
