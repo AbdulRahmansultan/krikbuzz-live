@@ -137,32 +137,30 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
-
+# Static files
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
 # Email configuration
+# Email configuration
 
 if DEBUG:
-    MAILERS = {
-        "default": {
-            "BACKEND": "django.core.mail.backends.console.EmailBackend",
-        },
-    }
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 else:
-    MAILERS = {
-        "default": {
-            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-            "HOST": config("EMAIL_HOST"),
-            "PORT": config("EMAIL_PORT", default=587, cast=int),
-            "USERNAME": config("EMAIL_HOST_USER"),
-            "PASSWORD": config("EMAIL_HOST_PASSWORD"),
-            "USE_TLS": config("EMAIL_USE_TLS", default=True, cast=bool),
-        },
-    }
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
+EMAIL_HOST = config("EMAIL_HOST", default="")
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
+DEFAULT_FROM_EMAIL = config(
+    "DEFAULT_FROM_EMAIL",
+    default="noreply@krikbuzzlive.com",
+)
 
 
 # Production security settings
@@ -181,10 +179,19 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_HSTS_PRELOAD = not DEBUG
 
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-]
+# CORS and CSRF configuration
 
+CORS_ALLOWED_ORIGINS = config(
+    "CORS_ALLOWED_ORIGINS",
+    default="http://localhost:5173",
+    cast=Csv(),
+)
+
+CSRF_TRUSTED_ORIGINS = config(
+    "CSRF_TRUSTED_ORIGINS",
+    default="http://localhost:5173",
+    cast=Csv(),
+)
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -197,21 +204,27 @@ REST_FRAMEWORK = {
 }
 
 ASGI_APPLICATION = 'config.asgi.application'
+# Redis / Django Channels
+
+REDIS_URL = config(
+    "REDIS_URL",
+    default="redis://127.0.0.1:6379/0",
+)
 
 CHANNEL_LAYERS = {
-    'default': {
-        'BACKEND': 'channels_redis.core.RedisChannelLayer',
-        'CONFIG': {
-            'hosts': [
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [
                 {
-                    'address': 'redis://127.0.0.1:6379/0',
-                    'socket_connect_timeout': 10,
-                    'socket_timeout': 10,
-                    'health_check_interval': 30,
+                    "address": REDIS_URL,
+                    "socket_connect_timeout": 10,
+                    "socket_timeout": 10,
+                    "health_check_interval": 30,
                 }
             ],
-            'capacity': 1500,
-            'expiry': 60,
+            "capacity": 1500,
+            "expiry": 60,
         },
     },
 }

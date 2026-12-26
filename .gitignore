@@ -12,3 +12,5 @@
 node_modules/
 dist/
 *.sqlite3
+
+backend/staticfiles/
