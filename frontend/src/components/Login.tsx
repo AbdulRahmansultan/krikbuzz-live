@@ -4,9 +4,10 @@ import { loginUser } from "../services/auth";
 
 interface LoginProps {
   onLogin: () => void;
+  onShowRegister: () => void;
 }
 
-function Login({ onLogin }: LoginProps) {
+function Login({ onLogin, onShowRegister }: LoginProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -19,16 +20,21 @@ function Login({ onLogin }: LoginProps) {
     setLoading(true);
 
     try {
-      await loginUser(email.trim(), password);
+      await loginUser(email, password);
       onLogin();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Login failed. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Login failed. Please try again."
       );
     } finally {
       setLoading(false);
     }
   }
+
+  const inputClass =
+    "mt-2 w-full rounded-xl border border-white/10 bg-dashboard p-3 text-white outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50";
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-dashboard px-4 py-8 text-white">
@@ -54,10 +60,7 @@ function Login({ onLogin }: LoginProps) {
           </p>
 
           <div className="mt-7">
-            <label
-              htmlFor="email"
-              className="block text-sm font-medium"
-            >
+            <label htmlFor="email" className="block text-sm font-medium">
               Email Address
             </label>
 
@@ -68,17 +71,14 @@ function Login({ onLogin }: LoginProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={loading}
-              className="mt-2 w-full rounded-xl border border-white/10 bg-dashboard p-3 text-white outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50"
+              className={inputClass}
               placeholder="Enter your registered email"
               required
             />
           </div>
 
           <div className="mt-5">
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium"
-            >
+            <label htmlFor="password" className="block text-sm font-medium">
               Password
             </label>
 
@@ -89,7 +89,7 @@ function Login({ onLogin }: LoginProps) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={loading}
-              className="mt-2 w-full rounded-xl border border-white/10 bg-dashboard p-3 text-white outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50"
+              className={inputClass}
               placeholder="Enter your password"
               required
             />
@@ -112,6 +112,18 @@ function Login({ onLogin }: LoginProps) {
           >
             {loading ? "Signing in..." : "Login"}
           </button>
+
+          <p className="mt-6 text-center text-sm text-muted">
+            Don't have an account?{" "}
+            <button
+              type="button"
+              onClick={onShowRegister}
+              disabled={loading}
+              className="font-semibold text-accent hover:underline"
+            >
+              Create Account
+            </button>
+          </p>
         </form>
 
         <p className="mt-6 text-center text-xs text-muted">

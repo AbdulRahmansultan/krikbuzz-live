@@ -13,7 +13,42 @@ export interface LoginResponse {
   };
 }
 
-let refreshPromise: Promise<string> | null = null;
+function saveTokens(data: LoginResponse) {
+  localStorage.setItem("token", data.token);
+  localStorage.setItem("refresh", data.refresh);
+}
+
+function getErrorMessage(data: any): string {
+  if (!data) return "Something went wrong. Please try again.";
+
+  if (typeof data === "string") return data;
+
+  if (data.detail) return data.detail;
+  if (data.error) return data.error;
+
+  return Object.entries(data)
+    .map(([field, messages]) => {
+      const message = Array.isArray(messages)
+        ? messages.join(", ")
+        : String(messages);
+
+      return `${field}: ${message}`;
+    })
+    .join("\n") || "Something went wrong.";
+}
+
+async function handleAuthResponse(
+  response: Response
+): Promise<LoginResponse> {
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data));
+  }
+
+  saveTokens(data);
+  return data;
+}
 
 export async function loginUser(
   email: string,
@@ -24,19 +59,33 @@ export async function loginUser(
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      email: email.trim().toLowerCase(),
+      password,
+    }),
   });
 
-  const data = await response.json();
+  return handleAuthResponse(response);
+}
 
-  if (!response.ok) {
-    throw new Error(data.detail || data.error || JSON.stringify(data));
-  }
+export async function registerUser(
+  name: string,
+  email: string,
+  password: string
+): Promise<LoginResponse> {
+  const response = await fetch(`${API_URL}/signup/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      password,
+    }),
+  });
 
-  localStorage.setItem("token", data.token);
-  localStorage.setItem("refresh", data.refresh);
-
-  return data;
+  return handleAuthResponse(response);
 }
 
 export function logoutUser() {
@@ -44,8 +93,9 @@ export function logoutUser() {
   localStorage.removeItem("refresh");
 }
 
-export async function refreshAccessToken(): Promise<string> {
-  // Prevent multiple simultaneous refresh requests.
+let refreshPromise: Promise<string | null> | null = null;
+
+export async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) {
     return refreshPromise;
   }
@@ -55,33 +105,42 @@ export async function refreshAccessToken(): Promise<string> {
 
     if (!refresh) {
       logoutUser();
-      throw new Error("Your session has expired. Please log in again.");
+      return null;
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/token/refresh/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ refresh }),
-      });
+      const response = await fetch(
+        `${API_BASE_URL}/api/token/refresh/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refresh }),
+        }
+      );
+
+      if (!response.ok) {
+        logoutUser();
+        return null;
+      }
 
       const data = await response.json();
 
-      if (!response.ok || !data.access) {
+      if (!data.access) {
         logoutUser();
-        throw new Error("Your session has expired. Please log in again.");
+        return null;
       }
 
       localStorage.setItem("token", data.access);
 
+      if (data.refresh) {
+        localStorage.setItem("refresh", data.refresh);
+      }
+
       return data.access as string;
-    } catch (error) {
-      logoutUser();
-      throw error instanceof Error
-        ? error
-        : new Error("Unable to refresh your session.");
+    } catch {
+      return null;
     }
   })();
 
@@ -92,59 +151,70 @@ export async function refreshAccessToken(): Promise<string> {
   }
 }
 
-export async function getValidAccessToken(): Promise<string> {
-  const token = localStorage.getItem("token");
+function isTokenExpiring(token: string): boolean {
+  try {
+    const payload = token.split(".")[1];
 
-  if (!token) {
-    throw new Error("Please log in again.");
+    if (!payload) return true;
+
+    const normalized = payload
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    const decoded = JSON.parse(atob(normalized));
+
+    if (!decoded.exp) return true;
+
+    return decoded.exp * 1000 < Date.now() + 30000;
+  } catch {
+    return true;
   }
-
-  return refreshAccessTokenIfNeeded(token);
 }
 
-async function refreshAccessTokenIfNeeded(token: string): Promise<string> {
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) {
-      return refreshAccessToken();
-    }
+export async function getValidAccessToken(): Promise<string | null> {
+  const token = localStorage.getItem("token");
 
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+  if (!token) return null;
 
-    // Refresh 30 seconds before expiration.
-    const expiresAt = Number(payload.exp) * 1000;
-
-    if (!expiresAt || expiresAt <= Date.now() + 30000) {
-      return refreshAccessToken();
-    }
-
-    return token;
-  } catch {
+  if (isTokenExpiring(token)) {
     return refreshAccessToken();
   }
+
+  return token;
 }
 
 export async function authenticatedFetch(
   url: string,
   options: RequestInit = {}
 ): Promise<Response> {
-  let token = await getValidAccessToken();
+  const token = await getValidAccessToken();
 
-  const makeRequest = (accessToken: string) => {
-    const headers = new Headers(options.headers);
-    headers.set("Authorization", `Bearer ${accessToken}`);
+  if (!token) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
 
-    return fetch(url, {
+  const headers = new Headers(options.headers);
+  headers.set("Authorization", `Bearer ${token}`);
+
+  let response = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 401) {
+    const newToken = await refreshAccessToken();
+
+    if (!newToken) {
+      logoutUser();
+      throw new Error("Your session has expired. Please sign in again.");
+    }
+
+    headers.set("Authorization", `Bearer ${newToken}`);
+
+    response = await fetch(url, {
       ...options,
       headers,
     });
-  };
-
-  let response = await makeRequest(token);
-
-  if (response.status === 401) {
-    token = await refreshAccessToken();
-    response = await makeRequest(token);
   }
 
   return response;

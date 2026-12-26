@@ -72,13 +72,16 @@ export async function sendChatMessage(
 }
 
 // Connect to the real-time chat WebSocket.
-// This is asynchronous because the access token may need refreshing.
 export async function connectChatSocket(
   matchId: number,
   onMessage: (message: ChatMessage) => void,
   onError?: (error: Event) => void
 ): Promise<WebSocket> {
   const token = await getValidAccessToken();
+
+  if (!token) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
 
   const url = new URL(
     `ws://127.0.0.1:8000/ws/chat/${matchId}/`
